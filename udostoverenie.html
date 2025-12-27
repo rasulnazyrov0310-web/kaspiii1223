@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Удостоверение личности</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+            touch-action: manipulation;
+        }
+        
+        body {
+            font-family: Arial, sans-serif;
+            background: #f5f5f5;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            padding: 10px;
+            overflow: hidden;
+        }
+        
+        .phone-container {
+            position: relative;
+            width: 375px;
+            height: 667px;
+            background: white;
+            border-radius: 40px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+            overflow: hidden;
+            border: 10px solid #111;
+        }
+        
+        .screen-img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 1;
+        }
+        
+        .back-btn {
+            position: absolute;
+            top: 15px;
+            left: 15px;
+            width: 40px;
+            height: 40px;
+            cursor: pointer;
+            background: transparent;
+            z-index: 10;
+        }
+        
+        .back-btn:active {
+            background: rgba(0, 100, 255, 0.1);
+            border-radius: 50%;
+        }
+        
+        /* Область для фотографии */
+        .photo-container {
+            position: absolute;
+            top: 96px;
+            left: 9px;
+            width: 338px;
+            height: 472px;
+            z-index: 2;
+            overflow: hidden;
+            background: transparent;
+        }
+        
+        .photo-placeholder {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background: rgba(255, 255, 255, 0.9);
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        
+        .photo-placeholder:hover {
+            background: rgba(240, 240, 240, 0.9);
+        }
+        
+        .uploaded-photo {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            transform-origin: center center;
+            transition: transform 0.1s;
+            touch-action: none;
+        }
+        
+        .zoom-indicator {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background: rgba(0, 0, 0, 0.7);
+            color: white;
+            padding: 5px 10px;
+            border-radius: 15px;
+            font-size: 12px;
+            z-index: 10;
+            display: none;
+        }
+        
+        @media (max-width: 400px) {
+            .phone-container {
+                width: 100%;
+                height: auto;
+                aspect-ratio: 9/16;
+                border-radius: 20px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="phone-container">
+        <a href="index.html" class="back-btn" title="На главную"></a>
+        <img src="udostoverenie.jpeg" alt="Удостоверение личности" class="screen-img">
+        
+        <!-- Область для фотографии -->
+        <div class="photo-container" id="photoContainer">
+            <div class="photo-placeholder" id="photoPlaceholder">
+                <div style="text-align: center; color: #666; padding: 10px;">
+                    <div style="font-size: 40px; margin-bottom: 5px;">📷</div>
+                    <div>Коснитесь для загрузки удостоверения</div>
+                </div>
+            </div>
+            <img class="uploaded-photo" id="uploadedPhoto">
+        </div>
+        
+        <div class="zoom-indicator" id="zoomIndicator">
+            Увеличение: 1.0x
+        </div>
+        
+        <input type="file" id="fileInput" class="file-input" accept="image/*">
+    </div>
+
+    <script>
+        // Ключи для localStorage
+        const STORAGE_KEY = 'idCardPhoto';
+        const SCALE_KEY = 'idCardScale';
+        const POSITION_KEY = 'idCardPosition';
+        
+        // Элементы DOM
+        const photoContainer = document.getElementById('photoContainer');
+        const photoPlaceholder = document.getElementById('photoPlaceholder');
+        const uploadedPhoto = document.getElementById('uploadedPhoto');
+        const fileInput = document.getElementById('fileInput');
+        const zoomIndicator = document.getElementById('zoomIndicator');
+        
+        // Переменные для управления фото
+        let scale = 1;
+        let minScale = 1;
+        let maxScale = 3;
+        let positionY = 0;
+        let isDragging = false;
+        let startY = 0;
+        let startPositionY = 0;
+        let isPinching = false;
+        let lastDistance = 0;
+        
+        // Параметры области
+        const AREA_WIDTH = 338;
+        const AREA_HEIGHT = 472;
+        
+        // При загрузке страницы проверяем, есть ли сохраненное фото
+        window.addEventListener('load', function() {
+            const savedPhoto = localStorage.getItem(STORAGE_KEY);
+            const savedScale = localStorage.getItem(SCALE_KEY);
+            const savedPosition = localStorage.getItem(POSITION_KEY);
+            
+            if (savedPhoto) {
+                // Загружаем сохраненное фото
+                uploadedPhoto.src = savedPhoto;
+                photoPlaceholder.style.display = 'none';
+                zoomIndicator.style.display = 'block';
+                
+                // Восстанавливаем масштаб и позицию
+                if (savedScale) {
+                    scale = parseFloat(savedScale);
+                    minScale = 1;
+                }
+                
+                if (savedPosition) {
+                    positionY = parseFloat(savedPosition);
+                }
+                
+                updatePhotoTransform();
+                updateZoomIndicator();
+                updatePositionIndicator();
+            } else {
+                // Нет сохраненного фото
+                uploadedPhoto.style.display = 'none';
+                photoPlaceholder.style.display = 'flex';
+                zoomIndicator.style.display = 'none';
+            }
+        });
+        
+        // Обработчики для загрузки фото
+        photoPlaceholder.addEventListener('click', () => fileInput.click());
+        
+        fileInput.addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    // Сохраняем фото в localStorage
+                    localStorage.setItem(STORAGE_KEY, e.target.result);
+                    localStorage.setItem(SCALE_KEY, '1');
+                    localStorage.setItem(POSITION_KEY, '0');
+                    
+                    uploadedPhoto.src = e.target.result;
+                    uploadedPhoto.style.display = 'block';
+                    photoPlaceholder.style.display = 'none';
+                    zoomIndicator.style.display = 'block';
+                    
+                    // Сбрасываем масштаб и позицию
+                    scale = 1;
+                    positionY = 0;
+                    minScale = 1;
+                    
+                    updatePhotoTransform();
+                    updateZoomIndicator();
+                    updatePositionIndicator();
+                }
+                reader.readAsDataURL(file);
+            }
+        });
+        
+        // Функция для обновления трансформации фото
+        function updatePhotoTransform() {
+            uploadedPhoto.style.transform = `translateY(${positionY}px) scale(${scale})`;
+            
+            // Сохраняем текущий масштаб и позицию
+            localStorage.setItem(SCALE_KEY, scale.toString());
+            localStorage.setItem(POSITION_KEY, positionY.toString());
+        }
+        
+        // Функция для обновления индикатора масштаба
+        function updateZoomIndicator() {
+            zoomIndicator.textContent = `Увеличение: ${scale.toFixed(1)}x`;
+        }
+        
+        // Функция для обновления индикатора позиции (для отладки, можно убрать)
+        function updatePositionIndicator() {
+            // Можно добавить отображение позиции если нужно
+        }
+        
+        // Проверка границ для вертикального перемещения
+        function checkVerticalBounds() {
+            // Вычисляем максимальное смещение
+            // Когда фото увеличено, его высота = AREA_HEIGHT * scale
+            const scaledHeight = AREA_HEIGHT * scale;
+            const maxY = Math.max(0, (scaledHeight - AREA_HEIGHT) / 2);
+            
+            // Ограничиваем позицию
+            positionY = Math.max(-maxY, Math.min(maxY, positionY));
+            
+            updatePhotoTransform();
+            updatePositionIndicator();
+        }
+        
+        // Обработчики для перемещения (вертикальный скроллинг)
+        uploadedPhoto.addEventListener('mousedown', startDrag);
+        uploadedPhoto.addEventListener('touchstart', startDragTouch, { passive: false });
+        
+        function startDrag(e) {
+            if (uploadedPhoto.style.display === 'none' || scale <= 1) return;
+            
+            e.preventDefault();
+            isDragging = true;
+            startY = e.clientY;
+            startPositionY = positionY;
+            
+            uploadedPhoto.style.cursor = 'grabbing';
+            
+            document.addEventListener('mousemove', drag);
+            document.addEventListener('mouseup', stopDrag);
+        }
+        
+        function startDragTouch(e) {
+            if (uploadedPhoto.style.display === 'none') return;
+            
+            e.preventDefault();
+            
+            if (e.touches.length === 2) {
+                // Начало pinch-жеста для масштабирования
+                startPinch(e);
+                return;
+            }
+            
+            if (e.touches.length === 1 && scale > 1) {
+                isDragging = true;
+                const touch = e.touches[0];
+                startY = touch.clientY;
+                startPositionY = positionY;
+                
+                document.addEventListener('touchmove', dragTouch, { passive: false });
+                document.addEventListener('touchend', stopDrag);
+            }
+        }
+        
+        function drag(e) {
+            if (!isDragging) return;
+            e.preventDefault();
+            
+            const deltaY = e.clientY - startY;
+            positionY = startPositionY + deltaY;
+            
+            checkVerticalBounds();
+        }
+        
+        function dragTouch(e) {
+            if (!isDragging || isPinching) return;
+            
+            e.preventDefault();
+            
+            if (e.touches.length === 2) {
+                // Если начали pinch-жест, прекращаем перетаскивание
+                stopDrag();
+                startPinch(e);
+                return;
+            }
+            
+            if (e.touches.length === 1 && scale > 1) {
+                const touch = e.touches[0];
+                const deltaY = touch.clientY - startY;
+                positionY = startPositionY + deltaY;
+                
+                checkVerticalBounds();
+            }
+        }
+        
+        function stopDrag() {
+            isDragging = false;
+            document.removeEventListener('mousemove', drag);
+            document.removeEventListener('touchmove', dragTouch);
+            document.removeEventListener('mouseup', stopDrag);
+            document.removeEventListener('touchend', stopDrag);
+            
+            if (uploadedPhoto.style.display !== 'none') {
+                uploadedPhoto.style.cursor = 'grab';
+            }
+        }
+        
+        // Обработчики для pinch-масштабирования
+        function startPinch(e) {
+            if (uploadedPhoto.style.display === 'none') return;
+            if (e.touches.length !== 2) return;
+            
+            e.preventDefault();
+            isPinching = true;
+            const touch1 = e.touches[0];
+            const touch2 = e.touches[1];
+            lastDistance = Math.hypot(
+                touch1.clientX - touch2.clientX,
+                touch1.clientY - touch2.clientY
+            );
+            
+            document.addEventListener('touchmove', handlePinch, { passive: false });
+            document.addEventListener('touchend', stopPinch);
+        }
+        
+        function handlePinch(e) {
+            if (!isPinching || e.touches.length !== 2) return;
+            
+            e.preventDefault();
+            
+            const touch1 = e.touches[0];
+            const touch2 = e.touches[1];
+            const currentDistance = Math.hypot(
+                touch1.clientX - touch2.clientX,
+                touch1.clientY - touch2.clientY
+            );
+            
+            if (lastDistance > 0) {
+                // Вычисляем изменение масштаба
+                const delta = currentDistance - lastDistance;
+                const scaleChange = 1 + (delta * 0.01);
+                
+                // Применяем масштабирование
+                const oldScale = scale;
+                const newScale = scale * scaleChange;
+                
+                // Ограничиваем масштаб
+                scale = Math.max(minScale, Math.min(maxScale, newScale));
+                
+                // При изменении масштаба корректируем позицию
+                if (oldScale !== scale) {
+                    // Масштабируем текущую позицию пропорционально изменению масштаба
+                    positionY = positionY * (scale / oldScale);
+                    checkVerticalBounds();
+                }
+                
+                // Обновляем отображение
+                updatePhotoTransform();
+                updateZoomIndicator();
+            }
+            
+            lastDistance = currentDistance;
+        }
+        
+        function stopPinch(e) {
+            isPinching = false;
+            lastDistance = 0;
+            document.removeEventListener('touchmove', handlePinch);
+            document.removeEventListener('touchend', stopPinch);
+            
+            // Если остался один палец, переходим в режим перетаскивания
+            if (e.touches && e.touches.length === 1 && scale > 1) {
+                startDragTouch(e);
+            }
+        }
+        
+        // Инициализация курсора
+        uploadedPhoto.addEventListener('mouseenter', function() {
+            if (scale > 1) {
+                uploadedPhoto.style.cursor = 'grab';
+            } else {
+                uploadedPhoto.style.cursor = 'default';
+            }
+        });
+        
+        // Блокируем прокрутку страницы при касании фото
+        document.addEventListener('touchmove', function(e) {
+            if (isPinching || isDragging) {
+                e.preventDefault();
+            }
+        }, { passive: false });
+        
+        // Инициализация
+        updatePhotoTransform();
+        updateZoomIndicator();
+        updatePositionIndicator();
+    </script>
+</body>
+</html>
